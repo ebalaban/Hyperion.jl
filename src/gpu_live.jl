@@ -844,6 +844,19 @@ end
 
 # ─── High-level dispatch ─────────────────────────────────────────────────
 
+# Upload `arrays` once and return a constructor that gives those device copies
+# back, for use as `DeviceArray` across many frames. Other arrays are uploaded
+# as usual. Without this, each frame uploads the whole terrain again, and the
+# old copies stay in memory until Julia's GC runs, because the GC does not count
+# device memory.
+function _reusing_device_arrays(DeviceArray, arrays)
+    cache = IdDict{Any,Any}()
+    for array in arrays
+        cache[array] = DeviceArray(array)
+    end
+    return array -> get(() -> DeviceArray(array), cache, array)
+end
+
 # Single-source render core: phase-1 CPU precompute + kernel launch.
 # Called by generate_live_shadow_frame_gpu (via render_terrain_stack_gpu).
 function _render_stack_source_gpu(
@@ -918,7 +931,13 @@ function _render_stack_source_gpu(
     end
     KernelAbstractions.synchronize(backend)
 
-    return Array(d_sun_out), Array(d_dsn_out), Array(d_de_dbg), Array(d_sun_rays_dbg)
+    frame = (Array(d_sun_out), Array(d_dsn_out), Array(d_de_dbg), Array(d_sun_rays_dbg))
+    # Free the per-frame buffers now instead of waiting for the GC. `finalize`
+    # does this for Metal and CUDA arrays; KernelAbstractions.unsafe_free! does
+    # nothing for Metal. Do not free d_max or d_atan: the caller can reuse them
+    # (see _reusing_device_arrays).
+    foreach(finalize, (d_azel, d_sun_out, d_dsn_out, d_de_dbg, d_sun_rays_dbg))
+    return frame
 end
 
 """

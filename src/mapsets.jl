@@ -235,6 +235,11 @@ function _generate_mapset(spec::MapsetSpec;
             debug_outputs = false) :
         nothing
 
+    # A single-layer mapset has no renderer context, so keep its terrain uploaded here.
+    FrameArray = length(stack.sources) == 1 ?
+        _reusing_device_arrays(DeviceArray, (first.max_mipmaps..., ATAN_LUT)) :
+        DeviceArray
+
     for (idx, ts) in pairs(timestamps)
         tag = _mapset_timestamp_tag(ts)
         sun_path = joinpath(sun_dir, "sun.$tag$ext")
@@ -263,7 +268,7 @@ function _generate_mapset(spec::MapsetSpec;
                 site_max_mipmaps = site_max,
                 site_min_mipmaps = site_min,
                 backend = backend_obj,
-                DeviceArray = DeviceArray,
+                DeviceArray = FrameArray,
                 workgroup_size = spec.workgroup_size)
         elseif mapset_renderer !== nothing
             sun_frame, dsn_frame = _render_layered_polar_stack_gpu(
@@ -283,7 +288,7 @@ function _generate_mapset(spec::MapsetSpec;
                 render_terrain_stack_gpu,
                 stack, sun_t, earth_t, spec.observer_height_m;
                 backend = backend_obj,
-                DeviceArray = DeviceArray,
+                DeviceArray = FrameArray,
                 workgroup_size = spec.workgroup_size,
                 debug_outputs = false)
         end

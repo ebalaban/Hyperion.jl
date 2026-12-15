@@ -209,11 +209,8 @@ function prepare_renderer(loaded, observer; backend, DeviceArray)
         return (sun,earth) -> Hyp._render_layered_polar_stack_gpu(ctx,sun,earth)
     end
     # Cache only persistent arrays. Per-frame output arrays must not enter this cache.
-    cache = IdDict{Any,Any}()
-    for array in (loaded[1].max_mipmaps..., Hyp.ATAN_LUT)
-        cache[array] = DeviceArray(array)
-    end
-    cached_array = array -> get(() -> DeviceArray(array), cache, array)
+    cached_array = Hyp._reusing_device_arrays(DeviceArray,
+        (loaded[1].max_mipmaps..., Hyp.ATAN_LUT))
     return (sun,earth) -> Hyp.render_terrain_stack_gpu(stack,sun,earth,observer;
         site_max_mipmaps=site_max, site_min_mipmaps=site_min,
         backend, DeviceArray=cached_array, debug_outputs=false)

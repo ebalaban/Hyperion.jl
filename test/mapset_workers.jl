@@ -49,6 +49,15 @@ end
             step = Day(1), azel_step = Hour(12), output_root = dir,
             dataset_description = true, verbose = false)
         single = Hyperion.generate_mapset(make_spec("single"); backend = :cpu)
+        # Terrain is uploaded once, not once per frame.
+        uploads = Ref(0)
+        counting = a -> (uploads[] += 1; Array(a))
+        terrain = rand(Float32, 4, 4)
+        reused = Hyperion._reusing_device_arrays(counting, (terrain,))
+        @test reused(terrain) === reused(terrain)
+        @test uploads[] == 1
+        @test reused(copy(terrain)) !== reused(terrain)
+        @test uploads[] == 2
         # Exercise the real process launcher and shared output directory on CPUs.
         # No CUDA device or external DEM is required for this check.
         worker_code = """
